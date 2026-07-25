@@ -24,7 +24,7 @@
 **Learning:** Resolving targets (e.g. callees, imports, children, inheritors) for graph visualization/traversal previously resulted in N+1 database roundtrips. When expanding multiple edges, executing `get_edges_by_source` or `get_edges_by_target` per original node generated excessive SQLite overhead, especially for dense repositories.
 **Action:** Replace looped individual lookups with batched SQLite queries utilizing `search_edges_by_source_names` or `search_edges_by_target_names` which process multiple node identifiers in a single roundtrip via `json_each`.
 
-## 2026-06-25 - Avoid Correlated Scalar Subqueries in WHERE clauses
+## 2026-07-22 - SQLite automatically hoists uncorrelated scalar subqueries
 
-**Learning:** When using SQLite `json_each` or other dynamic bounds inside a full-table scan (like `search_nodes`), including a correlated scalar subquery (e.g., `(SELECT COUNT(*) FROM json_each(?))`) in the `WHERE` clause causes the engine to evaluate it in O(N) time for every single row scanned.
-**Action:** Compute length or other constant properties of the search parameters externally in Python and pass them as O(1) bound parameters to eliminate redundant per-row overhead.
+**Learning:** When a scalar subquery in a `WHERE` clause does not reference any columns from the outer query (e.g., `(SELECT COUNT(*) FROM json_each(?))` where `?` is a bound parameter), it is NOT a correlated subquery. SQLite's query optimizer recognizes this and hoists it behind an `OP_Once` guard, evaluating it exactly once per statement, not per row. Attempting to "optimize" this by moving the evaluation to Python yields zero measurable performance improvement.
+**Action:** Do not attempt to optimize uncorrelated scalar subqueries by passing their result as a bound parameter. Use `EXPLAIN QUERY PLAN` to verify if a subquery is actually labeled as a `CORRELATED SCALAR SUBQUERY` before assuming it evaluates per row.
