@@ -24,6 +24,6 @@
 **Learning:** Resolving targets (e.g. callees, imports, children, inheritors) for graph visualization/traversal previously resulted in N+1 database roundtrips. When expanding multiple edges, executing `get_edges_by_source` or `get_edges_by_target` per original node generated excessive SQLite overhead, especially for dense repositories.
 **Action:** Replace looped individual lookups with batched SQLite queries utilizing `search_edges_by_source_names` or `search_edges_by_target_names` which process multiple node identifiers in a single roundtrip via `json_each`.
 
-## 2024-11-20 - Optimize array length computation in SQLite correlated subqueries
-**Learning:** Using a correlated scalar subquery `(SELECT COUNT(*) FROM json_each(?))` solely to compute the length of a JSON array bound as a parameter causes the database engine to parse and evaluate the array in O(N) time for every row during a full table scan, degrading performance.
-**Action:** Replace the scalar subquery with a bound integer parameter computed externally in Python (e.g., `len(words)`). This shifts the work from an O(N) per-row database evaluation to a single O(1) Python evaluation, significantly speeding up query execution for full-table scans.
+## 2026-07-20 - Uncorrelated Scalar Subqueries in SQLite
+**Learning:** Removing a scalar subquery from a WHERE clause (e.g., `(SELECT COUNT(*) FROM json_each(?))`) does not improve performance if the subquery is uncorrelated (it only depends on bound parameters, not outer rows). SQLite's query planner is smart enough to hoist uncorrelated subqueries behind an `OP_Once` guard and evaluate them exactly once per statement, not per row.
+**Action:** Before optimizing a subquery out of a loop or table scan, use `EXPLAIN QUERY PLAN` to verify whether it is actually labeled as a `CORRELATED SCALAR SUBQUERY` (evaluated per row) or just a `SCALAR SUBQUERY` (evaluated once). Do not waste time extracting constants that SQLite already evaluates once.
